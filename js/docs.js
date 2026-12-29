@@ -112,6 +112,15 @@ function officialDoc(doc) {
       T.totals = totalRows(net < 0 ? '보냄' : '받음');
       T.signer = '괴현상관리국 총무과장';
       break; }
+    case 'YM': {
+      T.dept = '총무과 · 양도'; T.sub = '멤버 간 물건 양도'; T.accent = '#2F5D9E';
+      const from = member(c.보내는요원), to = member(c.받는요원);
+      T.rows = [['발급 일시', esc(doc.일시표시)], ['보낸 요원', who(from)], ['받은 요원', who(to)]];
+      { const cnt = {}; (c.물건 || []).forEach((g) => { cnt[g.이름] = (cnt[g.이름] || 0) + 1; }); T.head = ['양도한 물건', '개수']; T.lines = Object.keys(cnt).map((n) => [esc(n), cnt[n] + '개']); }
+      if (c.한마디) T.extra = `<div class="serif" style="font-size:15px;text-align:center">“${esc(c.한마디)}”</div>`;
+      T.totals = [['모두', (c.개수 || 1) + '개'], ['포인트 변동', '0P', true]];
+      T.signer = '괴현상관리국 총무과장';
+      break; }
     case 'WK': case 'ST': case 'OP': case 'CO':
       T.dept = '운영진'; T.sub = { WK: '주간 포인트', ST: '시작 포인트', OP: '운영진 지급', CO: '이월 잔액' }[code];
       T.lines = [[esc(doc.항목명 || ''), sgn(net) + 'P']];
@@ -148,14 +157,14 @@ function officialDoc(doc) {
       <div class="between" style="gap:8px;align-items:center"><span style="font-size:12px;color:#5F6368;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0">${T.sub}</span><span class="no mono">제 ${esc(doc.발급번호)} 호</span></div></div>
     <dl>${T.rows.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl>
     ${T.extra}
-    ${T.lines.length ? `<div class="col" style="gap:8px"><div class="between" style="font-size:11px;color:#5F6368"><span>항목</span><span>금액</span></div>${T.lines.map(([a, b]) => `<div class="ln"><span>${a}</span><span class="v">${b}</span></div>`).join('')}</div>` : ''}
+    ${T.lines.length ? `<div class="col" style="gap:8px"><div class="between" style="font-size:11px;color:#5F6368"><span>${T.head ? T.head[0] : '항목'}</span><span>${T.head ? T.head[1] : '금액'}</span></div>${T.lines.map(([a, b]) => `<div class="ln"><span>${a}</span><span class="v">${b}</span></div>`).join('')}</div>` : ''}
     ${T.totals.length ? `<div class="tot">${T.totals.map(([a, b, strong]) => `<div class="between" style="${strong ? 'font-weight:700' : ''}"><span style="${strong ? '' : 'color:#5F6368'}">${a}</span><span class="mono">${b}</span></div>`).join('')}</div>` : ''}
     ${T.body ? `<p class="body">${T.body}</p>` : ''}
     <div class="sign"><span class="mono" style="font-size:11px;color:#5F6368">${kdate(doc.일시)}</span>
       <div class="signrow"><b>${esc(T.signer)}</b>${sealSvg()}</div></div></article>`;
 }
-const CODES_TITLE = { HW: '해월당 확인증', GJ: '귀전 던지기 확인증', SD: '사다리 확인증', DW: '동화율 초기화 확인증', LG: '글 보상 확인증', LD: '그림 보상 확인증', BG: '글 보상 확인증', GH: '글 보상 확인증', JJ: '글 보상 확인증', YD: '양도 확인서', WK: '지급 확인서', ST: '지급 확인서', OP: '지급 확인서', CO: '이월 확인서', GF: '선물 확인서', IU: '아이템 사용 확인서', SN: '간식 확인증', CX: '취소 확인서' };
-const CODES_KO = { HW: '해월당', GJ: '귀전 던지기', SD: '사다리 타기', CF: '카페 일상', BM: '모던 BAR 백일몽', SK: '구내식당', DW: '도원경', LG: '로그(글)', LD: '로그(그림)', BG: '보고서', GH: '시민 구호', JJ: '현장 잔재', GM: '귀물공작소', IY: '반려 괴이 입양소', IM: '이매특별의뢰', YD: '멤버 간 양도', WK: '주간 포인트', ST: '시작 포인트', OP: '운영진 지급', GF: '운영진 선물', IU: '아이템 사용', SN: '특별 간식', CO: '이월', CX: '취소' };
+const CODES_TITLE = { HW: '해월당 확인증', GJ: '귀전 던지기 확인증', SD: '사다리 확인증', DW: '동화율 초기화 확인증', LG: '글 보상 확인증', LD: '그림 보상 확인증', BG: '글 보상 확인증', GH: '글 보상 확인증', JJ: '글 보상 확인증', YD: '양도 확인서', YM: '물건 양도 확인서', WK: '지급 확인서', ST: '지급 확인서', OP: '지급 확인서', CO: '이월 확인서', GF: '선물 확인서', IU: '아이템 사용 확인서', SN: '간식 확인증', CX: '취소 확인서' };
+const CODES_KO = { HW: '해월당', GJ: '귀전 던지기', SD: '사다리 타기', CF: '카페 일상', BM: '모던 BAR 백일몽', SK: '구내식당', DW: '도원경', LG: '로그(글)', LD: '로그(그림)', BG: '보고서', GH: '시민 구호', JJ: '현장 잔재', GM: '귀물공작소', IY: '반려 괴이 입양소', IM: '이매특별의뢰', YD: '멤버 간 양도', YM: '물건 양도', WK: '주간 포인트', ST: '시작 포인트', OP: '운영진 지급', GF: '운영진 선물', IU: '아이템 사용', SN: '특별 간식', CO: '이월', CX: '취소' };
 
 /* 카페 일상 이용권 (감열지) */
 function cafeReceipt(doc) {
