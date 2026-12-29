@@ -3,27 +3,58 @@
 const A = (action, p) => get(action, adminParams(p));
 const AP = (action, p) => post(action, adminParams(p));
 
+/** 운영 기록의 동작 이름을 우리말로 (모르는 동작은 그대로 보여 줌) */
+const OP_LABEL = { grant: '포인트 지급', gift: '선물 지급', cancel: '서류 취소', 'dong.save': '동화율 변경', 'event.save': '이벤트 저장', 'settings.save': '설정 변경', 'imae.done': '이매 의뢰 완성 처리',
+  'ladder.close': '사다리 판 해산', 'ladder.start': '사다리 판 대신 시작', 'member.add': '멤버 추가', 'member.remove': '멤버 내보내기', 'member.save': '멤버 정보 수정', rebuild: '요약 다시 계산',
+  'photo.upload': '사진 올리기', loadtest: '동시 접속 시험', ext: '확장 설정 변경', 'rules.set': '규칙 변경', 'x.rules.set': '규칙 변경', verify: '운영 코드 확인' };
+function opLabel(a) { const k = String(a || '').trim(); return OP_LABEL[k] || OP_LABEL[k.replace(/^admin\./, '')] || k; }
+/** 대상: 사다리 동작이면 "n번 판", 멤버·지급·선물·동화율 동작이면 요원 번호를 이름으로, 나머지는 그대로 */
+function opTarget(t, act) { const k = String(t === null || t === undefined ? '' : t).trim(); if (!k) return ''; const a = String(act || '').replace(/^admin\./, '');
+  if (/^ladder\./.test(a)) return /^\d+$/.test(k) ? k + '번 판' : k;
+  if (!/^(member\.|grant|gift|dong\.|imae\.)/.test(a)) return k;
+  return k.split(/\s*,\s*/).map((x) => { const m = member(x); return m ? label(m) : x; }).join(', '); }
+
 /* S90 운영 홈 */
 screen('admin', { title: '운영 홈', admin: true }, async ({ el }) => {
   const h = await A('admin.home');
   el.innerHTML = `${header('운영 홈', 'OPERATIONS')}
     <div class="panel" style="display:grid;grid-template-columns:repeat(2,1fr);gap:10px">${[['오늘 기록', h.오늘기록수], ['오늘 취소', h.오늘취소수], ['모집 중 사다리', h.모집중사다리], ['진행 중 귀전', h.진행중귀전], ['제작 중 이매', h.제작중이매]].map(([k, v]) => `<div class="col" style="gap:2px"><span class="small sub">${k}</span><b class="mono" style="font-size:22px">${v}</b></div>`).join('')}</div>
+    ${h.자동실행 ? `<div class="panel col" style="gap:8px"><h2 style="margin:0">자동 처리 상태</h2>${[['주간 포인트 지급', '매주 토요일 0시 · 직급별 주간 포인트를 전원에게 지급', h.자동실행.주간정상, h.자동실행.주간시각 || h.자동실행.주간, '이번 주 치 지급됨', '이번 주 치 아직 안 됨'], ['날짜 넘김 처리', '매일 0시 · 하루 1회 제한 풀기, 안 끝난 귀전 판 자동 받기, 5명이 안 찬 사다리 판 환불', h.자동실행.자정정상, h.자동실행.자정시각 || h.자동실행.자정, '오늘 치 처리됨', '오늘 치 아직 안 됨']].map(([k, d, ok, at, y, nn]) => `<div class="col" style="gap:1px"><div class="between small"><span><span class="teamdot" style="background:${ok ? '#4C9A5F' : '#C8453A'}"></span> <b>${k}</b></span><span class="${ok ? 'sub' : 'minus'}">${ok ? y : nn}${at ? ` · ${esc(String(at).slice(5, 16))}` : ''}</span></div><span class="tiny sub" style="padding-left:14px;line-height:1.5">${d}</span></div>`).join('')}<span class="tiny sub" style="line-height:1.6">초록불이면 정상입니다. 빨간불이어도 누군가 앱을 한 번 쓰면 그때 바로 처리됩니다. 한참 지나도 빨간불이면 앱 담당에게 알려 주세요.</span></div>` : ''}
     ${ADMIN_MENU.map((g) => `<div class="sec"><div class="t"><h2>${g.title}</h2></div><div class="grid4">${g.items.map(([n, hh, k]) => `<a class="ico" href="#${hh}"><span class="b" style="background:#7A1F1A">${svg(ICO[k])}</span><span class="l">${esc(n)}</span></a>`).join('')}</div></div>`).join('')}
     ${h.미접속 && h.미접속.length ? `<div class="panel col"><h2>최근 ${esc((S.boot.설정 || {}).미접속_알림일 || 7)}일 앱 활동 없음 · ${h.미접속.length}명</h2><div class="small" style="line-height:1.9">${h.미접속.map((x) => `${esc(x.이름)} <span class="tiny sub">${x.마지막 ? '마지막 ' + esc(x.마지막.slice(5)) : '기록 없음'}</span>`).join('<br>')}</div><span class="tiny sub">앱을 열어 홈이나 화면을 본 날을 셉니다(12/20부터 기록).</span></div>` : ''}
-    <div class="panel"><h2>최근 운영 기록</h2>${h.최근운영.length ? h.최근운영.map((x) => `<div class="between small" style="padding:3px 0"><span>${esc(x.동작)} ${esc(x.대상)}</span><span class="sub">${esc(x.일시)}</span></div>`).join('') : '<span class="small sub">없음</span>'}</div>
+    <div class="panel"><h2>최근 운영 기록</h2>${h.최근운영.length ? h.최근운영.map((x) => `<div class="between small" style="padding:4px 0;gap:10px"><span><b>${esc(opLabel(x.동작))}</b>${opTarget(x.대상, x.동작) ? ` · ${esc(opTarget(x.대상, x.동작))}` : ''}</span><span class="sub" style="white-space:nowrap">${esc(x.일시)}</span></div>`).join('') : '<span class="small sub">없음</span>'}</div>
     <div class="panel col"><button class="btn ghost full" data-rebuild>요약 다시 계산</button><button class="btn ghost full" onclick="S.adminMode=false;LS.set('adminMode',false);go('id')">요원으로 돌아가기</button></div>`;
   $('[data-rebuild]', el).onclick = async () => { try { const r = await AP('admin.rebuild'); toast(`${r.다시계산}명 다시 계산 · 합계 ${P(r.합계잔액)}`); } catch (e) { fail(e); } };
 });
 
-/* S91 멤버·직급·사진 */
+/* S91 멤버·직급 (사진 올리기 없음 · 인원 수 표시 · 여러 명 한 번에 내보내기) */
 screen('admin/members', { title: '멤버', admin: true }, async ({ el }) => {
+  let multi = false; const sel = new Set(); // 여러 명 내보내기: 고른 번호
   const draw = async () => {
     const r = await A('admin.members');
-    el.innerHTML = `${header('멤버·직급·사진', 'OPERATIONS / MEMBERS')}<div class="panel col"><button class="btn full" data-add>멤버 추가</button></div>
-      ${TEAMS.map((t) => `<div style="padding:0 16px"><h2 class="date-h"><span class="teamdot" style="background:${teamColor(t)}"></span> ${t}</h2><div class="list">${r.멤버.filter((m) => m.팀 === t).map((m) => `<button class="li" data-m="${esc(m.번호)}">${photo(m, 'sm')}<div class="grow col" style="gap:2px"><span class="tt">${esc(m.이름)} ${m.운영진 ? '<span class="tiny" style="color:#7A1F1A">운영진</span>' : ''}</span><span class="ss">${esc(m.직급)} · No.${esc(m.번호)} · 가입 ${esc(m.가입일)}${m.동화율 !== null && m.동화율 !== undefined ? ` · 동화율 ${m.동화율}%` : ''}</span></div></button>`).join('')}</div></div>`).join('')}
-      ${r.직급변경.length ? `<div class="panel"><h2>직급 변경 이력</h2>${r.직급변경.map((x) => `<div class="small">${esc(x.이름)} · ${esc(x.이전)} → ${esc(x.이후)} (${esc(x.변경일)})</div>`).join('')}</div>` : ''}`;
+    const bar = () => { const b = $('[data-outgo]', el), c = $('[data-outn]', el); if (c) c.textContent = sel.size; if (b) b.disabled = !sel.size; };
+    el.innerHTML = `${header('멤버·직급', 'OPERATIONS / MEMBERS')}
+      <div class="panel col" style="gap:10px"><div class="between"><span class="small sub">전체 인원</span><b class="mono" style="font-size:22px">${r.멤버.length}명</b></div>
+        <div class="small sub" style="line-height:1.7">${TEAMS.map((t) => `<span class="teamdot" style="background:${teamColor(t)}"></span> ${t} ${r.멤버.filter((m) => m.팀 === t).length}명`).join(' · ')}</div>
+        <div class="row" style="gap:8px"><button class="btn grow" data-add>멤버 추가</button><button class="btn ${multi ? '' : 'ghost'} grow" data-multi>여러 명 내보내기</button></div>
+        ${multi ? '<span class="tiny sub" style="line-height:1.6">내보낼 요원을 체크한 뒤 아래 [내보내기]를 누르세요. 운영진 요원은 여기서 고를 수 없습니다.</span>' : ''}</div>
+      ${TEAMS.map((t) => { const ms = r.멤버.filter((m) => m.팀 === t); return `<div style="padding:0 16px"><h2 class="date-h"><span class="teamdot" style="background:${teamColor(t)}"></span> ${t} <span class="tiny sub">${ms.length}명</span></h2><div class="list">${ms.map((m) => { const body = `${photo(m, 'sm')}<div class="grow col" style="gap:2px"><span class="tt">${esc(m.이름)} ${m.운영진 ? '<span class="tiny" style="color:#7A1F1A">운영진</span>' : ''}</span><span class="ss">${esc(m.직급)} · No.${esc(m.번호)} · 가입 ${esc(m.가입일)}${m.동화율 !== null && m.동화율 !== undefined ? ` · 동화율 ${m.동화율}%` : ''}</span></div>`;
+        return multi ? `<label class="li" style="gap:10px;cursor:${m.운영진 ? 'default' : 'pointer'};${m.운영진 ? 'opacity:.45' : ''}"><input type="checkbox" class="usechk" data-out="${esc(m.번호)}" ${sel.has(m.번호) ? 'checked' : ''} ${m.운영진 ? 'disabled' : ''}>${body}</label>` : `<button class="li" data-m="${esc(m.번호)}">${body}</button>`; }).join('')}</div></div>`; }).join('')}
+      ${r.직급변경.length ? `<div class="panel"><h2>직급 변경 이력</h2>${r.직급변경.map((x) => `<div class="small">${esc(x.이름)} · ${esc(x.이전)} → ${esc(x.이후)} (${esc(x.변경일)})</div>`).join('')}</div>` : ''}
+      ${multi ? `<div style="height:120px"></div><div class="cartbar"><span><b data-outn>${sel.size}</b>명 선택</span><button class="btn light sm" data-outgo ${sel.size ? '' : 'disabled'} style="color:#A8322A">내보내기</button></div>` : ''}`;
     $('[data-add]', el).onclick = () => edit(null);
+    $('[data-multi]', el).onclick = () => { multi = !multi; sel.clear(); draw(); };
     $$('[data-m]', el).forEach((b) => (b.onclick = () => edit(r.멤버.find((m) => m.번호 === b.dataset.m))));
+    $$('[data-out]', el).forEach((c) => (c.onchange = () => { c.checked ? sel.add(c.dataset.out) : sel.delete(c.dataset.out); bar(); }));
+    const og = $('[data-outgo]', el); if (og) og.onclick = async () => {
+      const ms = r.멤버.filter((m) => sel.has(m.번호) && !m.운영진); if (!ms.length) return;
+      if (!(await confirmBox({ title: `${ms.length}명을 내보낼까요?`, body: `${ms.map((m) => esc(m.이름)).join(', ')}<br><span class="small sub">멤버 탭에서 줄이 지워집니다. 기록은 남고, 같은 번호로 다시 추가하면 누적이 복구됩니다.</span>`, ok: `${ms.length}명 내보내기`, danger: true }))) return;
+      const failed = []; let done = 0;
+      for (const m of ms) { try { await AP('admin.member.remove', { 번호: m.번호 }); done += 1; } catch (e) { failed.push(`${m.이름}: ${(e && e.message) || e}`); } }
+      multi = false; sel.clear(); S.boot = await get('boot');
+      if (failed.length) modal(`<h3>${done}명 내보냄 · ${failed.length}명은 실패</h3><div class="col small" style="gap:6px;line-height:1.6">${failed.map((x) => `<div>${esc(x)}</div>`).join('')}</div><div class="acts"><button class="btn" onclick="this.closest('.modal').close()">확인</button></div>`); else toast(`${done}명을 내보냈습니다.`);
+      draw();
+    };
   };
   const edit = (m) => {
     const md = modal(`<h3>${m ? esc(m.이름) + ' 수정' : '멤버 추가'}</h3><div class="col">
@@ -33,7 +64,7 @@ screen('admin/members', { title: '멤버', admin: true }, async ({ el }) => {
       ${m ? '<label class="fld">직급 변경일 (직급을 바꿀 때만, 다음 주간 포인트부터 반영)<input class="inp" type="date" data-f="직급변경일"></label>' : ''}
       <label class="fld">가입일<input class="inp" type="date" data-f="가입일" value="${esc(m ? m.가입일 : '')}"></label>
       ${m ? `<label class="fld">동화율 (%) · 비우면 표시 안 함<input class="inp" type="number" min="0" max="100" data-f="동화율" value="${m.동화율 === null || m.동화율 === undefined ? '' : esc(m.동화율)}"></label>` : ''}
-      ${m ? `<label class="fld">사진 (고르면 줄여서 올림)<input class="inp" type="file" accept="image/*" data-photo></label>` : '<span class="tiny sub">추가하면 고정 번호가 자동으로 붙고 시작 포인트 150P가 기록됩니다.</span>'}
+      ${m ? '' : '<span class="tiny sub">추가하면 고정 번호가 자동으로 붙고 시작 포인트 150P가 기록됩니다.</span>'}
       </div><div class="acts">${m ? '<button class="btn ghost" data-del style="color:var(--red)">내보내기</button>' : ''}<button class="btn ghost" data-x>닫기</button><button class="btn" data-ok>저장</button></div>`);
     const val = (k) => ($(`[data-f="${k}"]`, md) || {}).value;
     $('[data-x]', md).onclick = () => md.close();
@@ -44,8 +75,6 @@ screen('admin/members', { title: '멤버', admin: true }, async ({ el }) => {
           if (val('동화율') !== '' && Number(val('동화율')) !== m.동화율) p.동화율 = Number(val('동화율'));
           if (val('직급') !== m.직급) { p.직급 = val('직급'); if (val('직급변경일')) p.직급변경일 = val('직급변경일'); }
           await AP('admin.member.save', p);
-          const f = $('[data-photo]', md).files[0];
-          if (f) await AP('admin.photo.upload', { 번호: m.번호, 이미지: await shrinkImage(f, 360) });
         } else await AP('admin.member.add', { 이름: val('이름'), 팀: val('팀'), 직급: val('직급'), 가입일: val('가입일') });
         md.close(); S.boot = await get('boot'); toast('저장했습니다.'); draw();
       } catch (e) { fail(e); }
@@ -58,17 +87,21 @@ screen('admin/members', { title: '멤버', admin: true }, async ({ el }) => {
   await draw();
 });
 /* S91-2 동화율 한 번에 고치기 (팀별 전원 · 값으로 바꾸기 / 더하기·빼기 · 미리보기 → 한 번에 저장) */
-screen('admin/dong', { title: '동화율', admin: true }, async ({ el }) => {
-  let mode = 'set';            // set: 값으로 바꾸기, delta: 더하기·빼기
+screen('admin/dong', { title: '동화율 관리', admin: true }, async ({ el }) => {
+  let mode = 'delta';          // delta: 더하기·빼기(기본 · 스토리 뒤 정산용), set: 값으로 바꾸기
   let list = [];               // 서버 멤버 목록
   const vals = {};             // set: 번호 → 입력한 값(문자열)
   const wipe = new Set();      // set: 표시 지우기(빈칸)로 고른 번호
-  const picked = new Set();    // delta: 체크한 번호
+  const picked = new Set();    // delta: 체크한 번호 (한꺼번에 더할 대상)
+  const ds = {};               // delta: 번호 → 그 요원에게 더하거나 뺄 값 (사람마다 다르게 가능)
   let delta = '';              // delta: 더하거나 뺄 값(문자열)
   let memo = '';
   const cur = (m) => (m.동화율 === null || m.동화율 === undefined ? null : Number(m.동화율));
   const clamp = (v) => Math.max(0, Math.min(100, Math.round(v)));
   const show = (v) => (v === null ? '<span class="sub">표시 안 함</span>' : `<b class="mono" style="${v >= 60 ? 'color:#A8322A' : ''}">${v}%</b>`);
+  /** 더하기·빼기 줄의 "지금 → 바뀔 값" 글 */
+  const nowText = (m) => { const c = cur(m), d = Math.round(Number(ds[m.번호])); return `${esc(m.직급)} · ${show(c)}${d && !isNaN(d) ? ` <span class="sub">→</span> ${show(clamp((c === null ? 0 : c) + d))} <span class="tiny sub">(${d > 0 ? '+' : '−'}${Math.abs(d)})</span>` : ''}`; };
+  const rowRefresh = (no) => { const m = list.find((x) => String(x.번호) === String(no)); const n = $(`[data-now="${no}"]`, el); if (m && n) n.innerHTML = nowText(m); const i = $(`[data-dv="${no}"]`, el); if (i && document.activeElement !== i) i.value = ds[no] ? ds[no] : ''; bar(); };
   /** 지금 입력대로라면 바뀌는 것들: [{m, before, after, send}] */
   const changes = () => {
     const out = [];
@@ -81,8 +114,8 @@ screen('admin/dong', { title: '동화율', admin: true }, async ({ el }) => {
         const after = clamp(Number(raw));
         if (after !== before) out.push({ m, before, after, send: { 번호: m.번호, 값: after } });
       } else {
-        const d = Number(delta);
-        if (!picked.has(m.번호) || !d || isNaN(d)) return;
+        const d = Math.round(Number(ds[m.번호]));
+        if (!d || isNaN(d)) return;
         const after = clamp((before === null ? 0 : before) + d);
         if (after !== before) out.push({ m, before, after, send: { 번호: m.번호, 증감: Math.round(d) } });
       }
@@ -94,15 +127,15 @@ screen('admin/dong', { title: '동화율', admin: true }, async ({ el }) => {
     if (b) { b.disabled = !n; b.textContent = n ? `${n}명 미리보기 → 저장` : '바꿀 값을 넣어 주세요'; }
   };
   const draw = () => {
-    el.innerHTML = `${header('동화율 한 번에 고치기', 'OPERATIONS / ASSIMILATION')}
+    el.innerHTML = `${header('동화율 관리', 'OPERATIONS / ASSIMILATION')}
       <div class="panel col" style="gap:10px">
         <div class="seg" style="align-self:stretch"><button class="${mode === 'set' ? 'on' : ''}" data-mode="set" style="flex:1">값으로 바꾸기</button><button class="${mode === 'delta' ? 'on' : ''}" data-mode="delta" style="flex:1">더하기·빼기</button></div>
         ${mode === 'set'
     ? '<span class="small sub" style="line-height:1.6">바꿀 요원 칸에만 새 값을 적습니다. 빈칸은 그대로 둡니다. [지우기]를 누르면 그 요원은 동화율이 표시되지 않습니다.</span>'
-    : `<span class="small sub" style="line-height:1.6">체크한 요원에게 같은 값을 더하거나 뺍니다. 동화율이 없던 요원은 0%에서 시작합니다.</span>
+    : `<span class="small sub" style="line-height:1.6">요원마다 더하거나 뺄 값을 따로 넣을 수 있습니다(−5 · +5 버튼이나 칸에 직접). 여러 명에게 같은 값을 줄 때는 체크하고 아래에서 한꺼번에 더하세요. 한꺼번에 더한 뒤 사람별로 더 고쳐도 됩니다. 동화율이 없던 요원은 0%에서 시작합니다.</span>
           <div class="row" style="gap:8px;align-items:center"><input class="inp" type="number" inputmode="numeric" data-delta placeholder="예: 10 또는 -5" value="${esc(delta)}" style="flex:1">
-          <span class="small sub">%p</span></div>
-          <div class="chips">${[-10, -5, 5, 10].map((d) => `<button class="chip sm" data-d="${d}">${d > 0 ? '+' : '−'}${Math.abs(d)}</button>`).join('')}<button class="chip sm" data-all style="margin-left:auto">${picked.size === list.length && list.length ? '전체 해제' : '전체 선택'}</button></div>`}
+          <span class="small sub">%p</span><button class="btn sm" data-apply>체크한 요원에게 더하기</button></div>
+          <div class="chips"><button class="chip sm" data-clear style="margin-left:auto">증감 모두 지우기</button><button class="chip sm" data-all>${picked.size === list.length && list.length ? '전체 해제' : '전체 선택'}</button></div>`}
         <label class="fld">사유 메모 (동화율 기록에 남습니다)<input class="inp" data-memo maxlength="100" placeholder="예: 12/22 스토리 '선로 아래 그림자' 반영" value="${esc(memo)}"></label>
       </div>
       <div style="padding:0 16px 150px">${TEAMS.map((t) => {
@@ -113,7 +146,8 @@ screen('admin/dong', { title: '동화율', admin: true }, async ({ el }) => {
         ? `<div class="li" style="gap:8px"><div class="grow col" style="gap:2px;min-width:0"><span class="tt">${esc(m.이름)}</span><span class="ss">${esc(m.직급)} · 지금 ${show(c)}</span></div>
             ${wipe.has(m.번호) ? '<span class="small sub" style="width:76px;text-align:center">지움</span>' : `<input class="inp" type="number" inputmode="numeric" min="0" max="100" data-v="${esc(m.번호)}" value="${esc(vals[m.번호] === undefined ? '' : vals[m.번호])}" placeholder="—" style="width:76px;padding:9px 8px;text-align:center">`}
             <button class="chip sm ${wipe.has(m.번호) ? 'on' : ''}" data-wipe="${esc(m.번호)}" ${c === null && !wipe.has(m.번호) ? 'disabled style="opacity:.35"' : ''}>${wipe.has(m.번호) ? '되돌리기' : '지우기'}</button></div>`
-        : `<label class="li" style="gap:10px;cursor:pointer"><input type="checkbox" class="usechk" data-pick="${esc(m.번호)}" ${picked.has(m.번호) ? 'checked' : ''}><div class="grow col" style="gap:2px;min-width:0"><span class="tt">${esc(m.이름)}</span><span class="ss">${esc(m.직급)}</span></div><span data-now="${esc(m.번호)}">${show(c)}</span></label>`;
+        : `<div class="li" style="gap:8px"><input type="checkbox" class="usechk" data-pick="${esc(m.번호)}" ${picked.has(m.번호) ? 'checked' : ''}><div class="grow col" style="gap:2px;min-width:0"><span class="tt">${esc(m.이름)}</span><span class="ss" data-now="${esc(m.번호)}">${nowText(m)}</span></div>
+            <div class="row" style="gap:4px;flex:none"><button class="chip sm" data-step="-5" data-no="${esc(m.번호)}">−5</button><input class="inp" type="number" inputmode="numeric" data-dv="${esc(m.번호)}" value="${esc(ds[m.번호] ? ds[m.번호] : '')}" placeholder="±" style="width:58px;padding:9px 4px;text-align:center"><button class="chip sm" data-step="5" data-no="${esc(m.번호)}">+5</button></div></div>`;
     }).join('')}</div>`;
   }).join('')}</div>
       <div class="cartbar"><span class="small">저장 전에 바뀌는 값을 보여 줍니다</span><button class="btn light sm" data-preview disabled>바꿀 값을 넣어 주세요</button></div>`;
@@ -121,7 +155,11 @@ screen('admin/dong', { title: '동화율', admin: true }, async ({ el }) => {
     $('[data-memo]', el).oninput = (e) => { memo = e.target.value; };
     $$('[data-v]', el).forEach((i) => (i.oninput = () => { vals[i.dataset.v] = i.value; bar(); }));
     $$('[data-wipe]', el).forEach((b) => (b.onclick = () => { const no = b.dataset.wipe; wipe.has(no) ? wipe.delete(no) : wipe.add(no); draw(); }));
-    const di = $('[data-delta]', el); if (di) di.oninput = () => { delta = di.value; bar(); };
+    const di = $('[data-delta]', el); if (di) di.oninput = () => { delta = di.value; };
+    $$('[data-dv]', el).forEach((i) => (i.oninput = () => { ds[i.dataset.dv] = Number(i.value) || 0; rowRefresh(i.dataset.dv); }));
+    $$('[data-step]', el).forEach((b) => (b.onclick = () => { const no = b.dataset.no; ds[no] = (Number(ds[no]) || 0) + Number(b.dataset.step); rowRefresh(no); }));
+    const ap = $('[data-apply]', el); if (ap) ap.onclick = () => { const d = Math.round(Number(delta)); if (!d || isNaN(d)) return toast('더하거나 뺄 값을 넣어 주세요.'); if (!picked.size) return toast('요원을 체크해 주세요.'); const y = window.scrollY; picked.forEach((no) => { ds[no] = (Number(ds[no]) || 0) + d; }); draw(); window.scrollTo(0, y); toast(`${picked.size}명에게 ${d > 0 ? '+' : '−'}${Math.abs(d)}을(를) 더했습니다. 저장 전에 사람별로 더 고칠 수 있어요.`, 3000); };
+    const cl = $('[data-clear]', el); if (cl) cl.onclick = () => { Object.keys(ds).forEach((k) => delete ds[k]); draw(); };
     $$('[data-d]', el).forEach((b) => (b.onclick = () => { delta = b.dataset.d; draw(); }));
     $$('[data-pick]', el).forEach((c) => (c.onchange = () => { c.checked ? picked.add(c.dataset.pick) : picked.delete(c.dataset.pick); bar(); const a = $('[data-all]', el); if (a) a.textContent = picked.size === list.length ? '전체 해제' : '전체 선택'; }));
     $$('[data-team]', el).forEach((b) => (b.onclick = () => { const ms = list.filter((m) => m.팀 === b.dataset.team); const all = ms.every((m) => picked.has(m.번호)); ms.forEach((m) => (all ? picked.delete(m.번호) : picked.add(m.번호))); draw(); }));
@@ -143,7 +181,7 @@ screen('admin/dong', { title: '동화율', admin: true }, async ({ el }) => {
     $('[data-ok]', md).onclick = async () => {
       try {
         const r = await AP('admin.dong.save', { 변경: ch.map((x) => x.send), 사유: memo.trim() });
-        md.close(); list = r.멤버; Object.keys(vals).forEach((k) => delete vals[k]); wipe.clear(); picked.clear(); delta = '';
+        md.close(); list = r.멤버; Object.keys(vals).forEach((k) => delete vals[k]); wipe.clear(); picked.clear(); delta = ''; Object.keys(ds).forEach((k) => delete ds[k]);
         toast(`${r.변경.length}명의 동화율을 바꿨습니다.`); draw();
       } catch (e) { fail(e); }
     };
