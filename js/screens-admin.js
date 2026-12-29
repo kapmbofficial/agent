@@ -6,7 +6,7 @@ const AP = (action, p) => post(action, adminParams(p));
 /** 운영 기록의 동작 이름을 우리말로 (모르는 동작은 그대로 보여 줌) */
 const OP_LABEL = { grant: '포인트 지급', gift: '선물 지급', cancel: '서류 취소', 'dong.save': '동화율 변경', 'event.save': '이벤트 저장', 'settings.save': '설정 변경', 'imae.done': '이매 의뢰 완성 처리',
   'ladder.close': '사다리 판 해산', 'ladder.start': '사다리 판 대신 시작', 'member.add': '멤버 추가', 'member.remove': '멤버 내보내기', 'member.save': '멤버 정보 수정', rebuild: '요약 다시 계산',
-  'photo.upload': '사진 올리기', loadtest: '동시 접속 시험', ext: '확장 설정 변경', 'rules.set': '규칙 변경', 'x.rules.set': '규칙 변경', verify: '운영 코드 확인' };
+  'photo.upload': '사진 올리기', loadtest: '동시 접속 시험', ext: '확장 설정 변경', 'rules.set': '규칙 변경', 'x.rules.set': '규칙 변경', verify: '운영 코드 확인', 'story.save': '스토리 등록·수정', 'people.checked': '인물 명부 댓글 확인', 'story.remove': '스토리 지우기', 'story.state': '스토리 상태 변경', 'lore.save': '설정 자료 등록·수정', 'lore.remove': '설정 자료 지우기', 'people.save': '인물 명부 등록·수정', 'people.remove': '인물 명부 지우기' };
 function opLabel(a) { const k = String(a || '').trim(); return OP_LABEL[k] || OP_LABEL[k.replace(/^admin\./, '')] || k; }
 /** 대상: 사다리 동작이면 "n번 판", 멤버·지급·선물·동화율 동작이면 요원 번호를 이름으로, 나머지는 그대로 */
 function opTarget(t, act) { const k = String(t === null || t === undefined ? '' : t).trim(); if (!k) return ''; const a = String(act || '').replace(/^admin\./, '');
@@ -21,10 +21,32 @@ screen('admin', { title: '운영 홈', admin: true }, async ({ el }) => {
   el.innerHTML = `${header('운영 홈', 'OPERATIONS')}
     <div class="panel" style="display:grid;grid-template-columns:repeat(2,1fr);gap:10px">${[['오늘 기록', h.오늘기록수], ['오늘 취소', h.오늘취소수], ['모집 중 사다리', h.모집중사다리], ['진행 중 귀전', h.진행중귀전], ['제작 중 이매', h.제작중이매]].map(([k, v]) => `<div class="col" style="gap:2px"><span class="small sub">${k}</span><b class="mono" style="font-size:22px">${v}</b></div>`).join('')}</div>
     ${h.자동실행 ? `<div class="panel col" style="gap:8px"><h2 style="margin:0">자동 처리 상태</h2>${[['주간 포인트 지급', '매주 토요일 0시 · 직급별 주간 포인트를 전원에게 지급', h.자동실행.주간정상, h.자동실행.주간시각 || h.자동실행.주간, '이번 주 치 지급됨', '이번 주 치 아직 안 됨'], ['날짜 넘김 처리', '매일 0시 · 하루 1회 제한 풀기, 안 끝난 귀전 판 자동 받기, 5명이 안 찬 사다리 판 환불', h.자동실행.자정정상, h.자동실행.자정시각 || h.자동실행.자정, '오늘 치 처리됨', '오늘 치 아직 안 됨']].map(([k, d, ok, at, y, nn]) => `<div class="col" style="gap:1px"><div class="between small"><span><span class="teamdot" style="background:${ok ? '#4C9A5F' : '#C8453A'}"></span> <b>${k}</b></span><span class="${ok ? 'sub' : 'minus'}">${ok ? y : nn}${at ? ` · ${esc(String(at).slice(5, 16))}` : ''}</span></div><span class="tiny sub" style="padding-left:14px;line-height:1.5">${d}</span></div>`).join('')}<span class="tiny sub" style="line-height:1.6">초록불이면 정상입니다. 빨간불이어도 누군가 앱을 한 번 쓰면 그때 바로 처리됩니다. 한참 지나도 빨간불이면 앱 담당에게 알려 주세요.</span></div>` : ''}
+    <div data-storycheck></div>
     ${ADMIN_MENU.map((g) => `<div class="sec"><div class="t"><h2>${g.title}</h2></div><div class="grid4">${g.items.filter((it) => it[1] !== 'admin').map(([n, hh, k]) => `<a class="ico" href="#${hh}"><span class="b" style="background:#7A1F1A">${svg(ICO[k])}</span><span class="l">${esc(n)}</span></a>`).join('')}</div></div>`).join('')}
     <div class="panel"><div class="between" style="align-items:center"><h2 style="margin:0">최근 운영 기록</h2><a class="btn ghost sm" href="#admin/log">전체 보기</a></div>${h.최근운영.length ? h.최근운영.map((x) => `<div class="between small" style="padding:4px 0;gap:10px"><span><b>${esc(opLabel(x.동작))}</b>${opTarget(x.대상, x.동작) ? ` · ${esc(opTarget(x.대상, x.동작))}` : ''}</span><span class="sub" style="white-space:nowrap">${esc(x.일시)}</span></div>`).join('') : '<span class="small sub">없음</span>'}</div>
     ${h.미접속 && h.미접속.length ? `<div class="panel col"><h2>최근 ${esc((S.boot.설정 || {}).미접속_알림일 || 7)}일 앱 활동 없음 · ${h.미접속.length}명</h2><div class="small" style="line-height:1.9">${h.미접속.map((x) => `${esc(x.이름)} <span class="tiny sub">${x.마지막 ? '마지막 ' + esc(x.마지막.slice(5)) : '기록 없음'}</span>`).join('<br>')}</div><span class="tiny sub">앱을 열어 홈이나 화면을 본 날을 셉니다(12/20부터 기록).</span></div>` : ''}
     <div class="panel col"><button class="btn ghost full" data-rebuild>요약 다시 계산</button><button class="btn ghost full" onclick="S.adminMode=false;LS.set('adminMode',false);go('id')">요원으로 돌아가기</button></div>`;
+  // 일시가 지났는데 아직 "모집 중"·"진행 중"인 스토리 알림
+  storyList(true).then((ls) => { const box = $('[data-storycheck]', el); if (!box) return; const d = new Date(); const today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const late = (ls || []).filter((x) => x.날짜 && x.날짜 < today && x.상태 !== '종료'); if (!late.length) return;
+    box.innerHTML = `<div class="panel col" style="gap:6px;border-color:#C8453A"><div class="between" style="align-items:center"><h2 style="margin:0">스토리 상태 확인 필요 · ${late.length}건</h2><a class="btn ghost sm" href="#admin/stories">스토리 관리</a></div><span class="tiny sub">날짜가 지났는데 아직 종료가 아닌 스토리입니다.</span>${late.map((x) => `<div class="between small" style="gap:10px"><span>${esc(x.제목)}</span><span class="sub" style="white-space:nowrap">${esc(x.상태)} · ${storyMD(x.날짜)}</span></div>`).join('')}</div>`;
+  }).catch(() => {});
+  // 인물 명부: 밴드 댓글을 확인한 지 15일이 넘으면 한 번 물어봄 (확인일은 운영진 공용, 서버에 저장)
+  (async () => {
+    const d = new Date(); const today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const days = (a, b) => Math.round((new Date(b + 'T00:00:00') - new Date(a + 'T00:00:00')) / 86400000);
+    const mem = LS.get('peopleCheck') || {};
+    if (mem.미룸 === today) return;                                     // 오늘은 "다음에"를 눌렀음
+    if (mem.확인일 && days(mem.확인일, today) < 15) return;              // 아직 15일 전 → 서버에 묻지 않음
+    const r = await get('admin.people.check', adminParams({}), { fresh: true });
+    if (!r || !r.확인일) return;
+    if (days(r.확인일, today) < 15) { LS.set('peopleCheck', { 확인일: r.확인일 }); return; }
+    if (location.hash.replace('#', '') !== 'admin') return;
+    const ok = await confirmBox({ title: '인물 명부 댓글 확인', body: `밴드 인물 설정 글의 댓글을 마지막으로 확인한 지 ${days(r.확인일, today)}일이 지났습니다.<br><span class="small sub">새로 붙은 내용이 있으면 [설정 자료 관리 → 인물 명부]에서 해당 인물의 "추가 기록" 칸에 적어 주세요. [확인했어요]를 누르면 두 운영진 모두 15일 뒤에 다시 알려 드립니다.</span><br><a class="btn ghost sm" style="margin-top:8px" href="https://band.us/band/104334278/media/81766078375" target="_blank" rel="noopener">밴드 글 열기</a>`, ok: '확인했어요', cancel: '다음에' });
+    if (!ok) { LS.set('peopleCheck', { 확인일: r.확인일, 미룸: today }); return; }
+    const done = await AP('admin.people.checked', {});
+    LS.set('peopleCheck', { 확인일: done.확인일 }); toast('확인일을 오늘로 기록했습니다');
+  })().catch(() => {});
   $('[data-rebuild]', el).onclick = async () => { try { const r = await AP('admin.rebuild'); toast(`${r.다시계산}명 다시 계산 · 합계 ${P(r.합계잔액)}`); } catch (e) { fail(e); } };
 });
 
@@ -43,6 +65,9 @@ function opDetail(x) {
       L.push(c.변경.map((t) => `${nm(t.번호)} ${t.지움 ? '표시 지움' : t.증감 !== undefined ? sign(Number(t.증감)) + '%p' : '→ ' + t.값 + '%'}`).join(', '));
       if (c.사유) L.push('사유: ' + c.사유);
     } else if (a === 'gift') { L.push([c.대상 !== undefined && c.대상 !== '' ? String(c.대상).split(/\s*,\s*/).map(nm).join(', ') + '에게' : '', c.품목 ? c.품목 + (Number(c.수량) > 1 ? ' ×' + c.수량 : '') : ''].filter(Boolean).join(' ')); if (c.메모) L.push(c.메모);
+    } else if (a === 'people.save' || a === 'people.remove') { L.push([c.이름, c.소속, c.팀번호 && c.팀번호 + '팀'].filter(Boolean).join(' · '));
+    } else if (a === 'story.save' || a === 'story.remove' || a === 'lore.save' || a === 'lore.remove') { L.push([c.제목, c.상태, c.분류].filter(Boolean).join(' · '));
+    } else if (a === 'story.state') { L.push(`${(c.스토리IDs || []).length}건 → ${c.상태 || ''}`);
     } else if (a === 'member.add') { L.push([c.이름, c.팀 && c.팀 + '팀', c.직급, c.가입일 && '가입 ' + c.가입일].filter(Boolean).join(' · '));
     } else if (a === 'member.remove') { L.push(c.이름 ? (c.팀 ? c.팀 + ' ' : '') + c.이름 : nm(c.번호 || x.대상));
     } else if (a === 'member.save') { L.push([c.이름 || nm(c.번호 || x.대상), c.팀 && c.팀 + '팀', c.직급, c.동화율 !== undefined && c.동화율 !== '' && '동화율 ' + c.동화율 + '%'].filter(Boolean).join(' · '));
@@ -299,11 +324,12 @@ function shrinkImage(file, max) {
 /* S92 운영진 지급 (포인트 · 선물 · 이매 완성) */
 const GRANT_ITEMS = ['스토리 참여', '까메오', '시나리오 기획·진행', '창작 설정 채택', '메인 스토리 보고서', '이벤트 순위', '이월 조정', '기타'];
 screen('admin/grant', { title: '운영진 지급', admin: true }, async ({ el }) => {
-  let mode = 'point'; const sel = new Set(); let same = true;
+  let mode = 'point'; const sel = new Set(); let same = true; let memoV = '', itemV = '', storyV = '', storyObj = null, gmDone = false;
   const draw = async () => {
     const im = mode === 'imae' ? await A('admin.imae.list') : null;
     el.innerHTML = `${header('운영진 지급', 'OPERATIONS / GRANT')}<div class="chips" style="padding:0 16px"><button class="chip ${mode === 'point' ? 'on' : ''}" data-mode="point">포인트</button><button class="chip ${mode === 'gift' ? 'on' : ''}" data-mode="gift">선물</button><button class="chip ${mode === 'imae' ? 'on' : ''}" data-mode="imae">이매 완성</button></div>
     ${mode === 'imae' ? `<div style="padding:10px 16px">${im.제작중.length ? `<div class="list">${im.제작중.map((x) => `<div class="li"><div class="grow col" style="gap:2px"><span class="tt">${esc(x.이름)}</span><span class="ss">${esc(label(x.요원))} · ${esc(x.받은일시)}${x.메모 ? ' · ' + esc(x.메모) : ''}</span></div><button class="btn sm" data-done="${esc(x.소지품ID)}" data-n="${esc(x.이름)}">완성</button></div>`).join('')}</div>` : '<div class="empty">제작 중인 의뢰가 없습니다.</div>'}</div>` : `
+    <div class="panel col" style="gap:8px"><button class="btn ghost full" data-story>스토리에서 고르기 (참여 요원·메모 자동)</button>${storyV ? `<span class="small sub" style="line-height:1.5">고른 스토리: <b>${esc(storyV)}</b> · ${gmDone ? '진행자가 체크되었습니다. 금액을 넣어 주세요.' : '참여 요원이 체크되었습니다. 필요하면 더하거나 빼세요.'}</span>` : ''}</div>
     <div class="panel col"><b>받는 요원 (${sel.size}명)</b>${TEAMS.map((t) => `<div class="col" style="gap:4px"><div class="between"><span class="small"><span class="teamdot" style="background:${teamColor(t)}"></span> ${t}</span><button class="btn ghost sm" data-all="${t}">팀 전체</button></div>
       <div class="chips">${S.boot.멤버.filter((m) => m.팀 === t).map((m) => `<button class="chip ${sel.has(m.번호) ? 'on' : ''}" data-s="${esc(m.번호)}">${esc(m.이름.split(' ')[0])}</button>`).join('')}</div></div>`).join('')}</div>
     <div class="panel col">${mode === 'point' ? `<label class="fld">항목<select class="inp" data-item>${GRANT_ITEMS.map((x) => `<option>${x}</option>`).join('')}</select></label>
@@ -312,6 +338,9 @@ screen('admin/grant', { title: '운영진 지급', admin: true }, async ({ el })
       : `<label class="fld">품목 (공작소 품목 이름이나 직접 입력)<input class="inp" data-gift list="gmlist"><datalist id="gmlist"></datalist></label><label class="fld">수량<input class="inp" type="number" data-qty value="1" min="1"></label>`}
       <label class="fld">메모<input class="inp" data-memo maxlength="100"></label><button class="btn full" data-go>${mode === 'point' ? '미리보기 → 지급' : '선물하기'}</button></div>`}`;
     $$('[data-mode]', el).forEach((b) => (b.onclick = () => { mode = b.dataset.mode; draw(); }));
+    const mi = $('[data-memo]', el); if (mi) { mi.value = memoV; mi.oninput = () => { memoV = mi.value; }; }
+    const ii = $('[data-item]', el); if (ii) { if (itemV) ii.value = itemV; ii.onchange = () => { itemV = ii.value; }; }
+    const sb = $('[data-story]', el); if (sb) sb.onclick = async () => { const st = await pickStory({ title: '어느 스토리 보상인가요?', note: '고르면 참여 요원이 체크되고 메모에 스토리 제목이 들어갑니다.' }); if (!st) return; sel.clear(); (st.참여 || []).forEach((no) => { if (member(no)) sel.add(String(no)); }); storyV = st.제목; storyObj = st; gmDone = false; memoV = `${st.제목} ${mode === 'point' ? '스토리 참여 보상' : '스토리 지급'}`.slice(0, 100); if (mode === 'point') itemV = '스토리 참여'; draw(); if (!(st.참여 || []).length) toast('이 스토리에는 참여 요원이 아직 등록되어 있지 않습니다.'); };
     $$('[data-s]', el).forEach((b) => (b.onclick = () => { sel.has(b.dataset.s) ? sel.delete(b.dataset.s) : sel.add(b.dataset.s); draw(); }));
     $$('[data-all]', el).forEach((b) => (b.onclick = () => { const ms = S.boot.멤버.filter((m) => m.팀 === b.dataset.all); const allOn = ms.every((m) => sel.has(m.번호)); ms.forEach((m) => (allOn ? sel.delete(m.번호) : sel.add(m.번호))); draw(); }));
     $$('[data-same]', el).forEach((b) => (b.onclick = () => { same = b.dataset.same === '1'; draw(); }));
@@ -326,11 +355,17 @@ screen('admin/grant', { title: '운영진 지급', admin: true }, async ({ el })
         if (targets.some((t) => !Number.isFinite(t.금액) || t.금액 === 0)) return toast('금액을 모두 적어 주세요.');
         const body = `<div class="list">${targets.map((t) => `<div class="li"><span class="grow">${esc(label(member(t.번호)))}</span><b class="mono">${sgn(t.금액)}P</b></div>`).join('')}</div><p class="small sub">${esc(item)}${memo ? ' · ' + esc(memo) : ''}</p>`;
         if (!(await confirmBox({ title: `${targets.length}명에게 지급합니다`, body, ok: '지급' }))) return;
-        try { const r = await AP('admin.grant', { 대상: targets, 항목: item, 메모: memo }); toast(`${r.지급.length}명에게 지급했습니다.`); sel.clear(); draw(); } catch (e) { fail(e); }
+        try { const r = await AP('admin.grant', { 대상: targets, 항목: item, 메모: memo }); toast(`${r.지급.length}명에게 지급했습니다.`); sel.clear();
+          // 스토리 참여 보상을 준 직후: 진행자에게 기획·진행 보상도 이어서
+          const gm = storyObj && !gmDone && item !== '시나리오 기획·진행' ? member(storyGmNo(storyObj.진행자)) : null;
+          if (gm && await confirmBox({ title: '진행자 보상도 지급할까요?', body: `<b>${esc(label(gm))}</b>에게 "${esc(storyObj.제목)}" 시나리오 기획·진행 보상을 이어서 지급합니다. 금액은 다음 화면에서 넣습니다.`, ok: '이어서 지급', cancel: '나중에' })) {
+            gmDone = true; sel.add(String(gm.번호)); itemV = '시나리오 기획·진행'; memoV = `${storyObj.제목} 시나리오 기획·진행 보상`.slice(0, 100); same = true; draw(); window.scrollTo(0, 0); return;
+          }
+          memoV = ''; storyV = ''; storyObj = null; itemV = ''; draw(); } catch (e) { fail(e); }
       } else {
         const g = $('[data-gift]', el).value.trim(); if (!g) return toast('품목을 적어 주세요.');
         if (!(await confirmBox({ title: `${sel.size}명에게 선물합니다`, body: `${esc(g)} × ${$('[data-qty]', el).value}`, ok: '선물' }))) return;
-        try { await AP('admin.gift', { 대상: [...sel], 품목: g, 수량: Number($('[data-qty]', el).value) || 1, 메모: memo }); toast('선물했습니다.'); sel.clear(); draw(); } catch (e) { fail(e); }
+        try { await AP('admin.gift', { 대상: [...sel], 품목: g, 수량: Number($('[data-qty]', el).value) || 1, 메모: memo }); toast('선물했습니다.'); sel.clear(); memoV = ''; storyV = ''; storyObj = null; draw(); } catch (e) { fail(e); }
       }
     };
   };
